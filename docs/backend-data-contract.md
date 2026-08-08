@@ -4,7 +4,7 @@
 > 负责人：`lbh`<br>
 > 方向：后端架构与数据库<br>
 > 交付日期：`2026-07-11`<br>
-> 文档状态：设计交付，待后续实现任务转为迁移与 OpenAPI 规格
+> 文档状态：目标设计；2026-08-01 的仓库现状与实施修订见 [数据契约收口文档](backend-contract-reconciliation-2026-08-01.md)
 
 ## 1. 结论与推荐默认方案
 
@@ -36,28 +36,27 @@
 ### 2.2 本文不覆盖
 
 - 不编写 SQL 迁移、Express 路由、前端页面或产品代码；
-- 不确定四门正式课程的名称、代码和内容；
-- 不定义完整通知、时间表、激励账本、商城或 Agent 协议；
+- 不确认迁移 017 中四门种子课程的内容是否已经获得课程负责人正式发布批准；
+- 不定义完整通知、时间表、激励账本或商城；Agent 跨服务信任和 RAG 快照另见 `docs/contracts/`；
 - 不给出完成度星和“有效复习”的最终业务公式；
 - 不替代后续 OpenAPI、数据库迁移计划、安全测试计划和数据保留政策。
 
 ## 3. 仓库事实与兼容基线
 
-以下是本次检查得到的仓库事实，不是新设计假设：
+以下事实按 `freebbs-web@11e3d6f`、`freebbs-agent@53951b5` 和 2026-08-01 的组织仓库状态修订：
 
-- 当前产品仓库是静态前端 + Express API + MySQL；主要 API 集中在 `apps/freebbs-web/backend/server.js`。
-- 当前没有 `courses`、`chapters`、`knowledge_points`、学习资料或学习记录表，也没有相应 API。
-- 四个学习世界目前硬编码在 `public/world.js`，其中两个世界共用 `circuit` 讨论版，不能当成正式课程主数据或课程与版块的一对一关系。
-- `users.role` 的 SQL 枚举包含 `student / ta / teacher / admin`，但管理员创建和编辑用户接口只接受 `student / admin`；`ta / teacher` 目前没有可靠授权语义。
-- 讨论区已有 `discussion_boards`、`discussion_posts`、`discussion_comments`、`discussion_post_likes` 和 `discussion_board_moderators`；已有发帖、评论、反应、置顶、精华和帖子软删除。
-- 当前评论没有软删除；管理员删除用户会触发若干外键级联，可能破坏社区内容和审计链。
-- 当前帖子公共响应仍可能包含内部用户 ID、UID 和用户名，不能直接复用于匿名树洞。
-- `database/schema.sql` 不含讨论表，但增量迁移和后端启动时的 `ensure*` 逻辑会建表或改表；实施前必须以目标数据库的 `SHOW CREATE TABLE` 为准做真实基线盘点。
-- 现有 API 使用 `/api/*`、JSON camelCase、Bearer JWT；成功响应常为 `{ user }`、`{ post }`、`{ posts }` 等顶层资源形式，错误响应以顶层 `message` 为主。
-- 当前列表主要只有 `limit`，无统一 cursor；部分 500 响应会返回原始 `error.message`，新接口不能复制这一做法。
-- 规划文档明确要求：总图谱与课程图谱并存、学习必须带课程语境、课程内容可审核可发布、匿名区前台匿名后台实名、个人学习记录不得随意公开、Agent 不得直接写关键数据。
+- 主站仍是静态前端 + Express API + MySQL，主要 API 集中在约 4.8k 行的 `backend/server.js`。
+- 主站迁移已到 018。016 增加加密系统设置；017 增加 `courses`、`course_material_managers`、`course_map_nodes` 和 `course_map_edges`；018 增加 `course_map_settings`。下一条迁移必须从 019 或真实目标库中的下一个空闲编号开始；推荐 019 先升级 legacy migration ledger，再实施业务迁移。
+- 017 已写入 `math / signals / circuits / digital` 四门种子课程；这些 slug 是 legacy alias，不能替代新契约的 opaque public ID，也不代表课程内容已经通过正式审核发布。
+- 当前课程地图把标题、摘要、Markdown、XY 坐标放在同一可变节点行，只有 `ordered / related` 两种边；保存后立即公开、删除会级联，尚无 revision、审核、发布、乐观锁或审计。
+- `course_material_managers` 只有一个无历史、无过期的管理标记；全局 `is_admin` 自动拥有课程编辑权。`role / is_admin / course manager / moderator` 仍是并列权限来源。
+- `database/schema.sql` 仍缺少讨论表；迁移、schema snapshot 和启动/请求时的 `ensure*` DDL/seed 是三套结构来源。生产实现前必须以目标库 `SHOW CREATE TABLE` 为准。
+- 讨论区已有帖子、评论、反应、版主、置顶、精华和帖子软删除；评论软删除、举报案件、课程/KP 关联和匿名 DTO 仍未实现。
+- Agent main 已有 RAG 和通过 UDS 读取主站模型配置；Navigation、RAG 二阶段和 Info Bridge 仍分散在非 main 分支。Web 当前把姓名、用户名和自填学号放进普通 Agent JSON，且尚无 Web→Agent 服务认证。
+- `Free-bbs-Development` 是独立应用和独立数据库；其组织 `knowledge_entries` 不是学术课程知识点，只通过稳定 UID/API 与主站协作。
+- 现有 API 继续使用 `/api/*`、JSON camelCase 和 Bearer JWT；部分 500 响应仍返回原始 `error.message`，新接口和跨服务代理不得复制。
 
-因此，本文是目标数据契约，不代表这些能力已经实现。后续实现必须使用新的增量迁移，不修改历史迁移，并同步修复初始化快照。
+因此，本文仍是目标数据契约，不代表这些能力已经实现。当前课程地图定义为 legacy compatibility model；具体差异、映射和 Agent 边界以 [2026-08-01 收口文档](backend-contract-reconciliation-2026-08-01.md) 为准。后续只使用 forward-only migration，不修改 001–018，并同步消除 schema/runtime drift。
 
 ## 4. 全局数据约定
 
@@ -68,6 +67,7 @@
 | 数据库命名 | 表名和字段名使用 `snake_case`；API 字段使用现有的 `camelCase`。 |
 | 内部主键 | `BIGINT AUTO_INCREMENT`（有符号），与现有 `users.id`、`discussion_*.id` 保持 FK 类型兼容；只用于数据库 FK，不进入新 URL 或公共 DTO。 |
 | 公共 ID | `VARCHAR(32) NOT NULL UNIQUE`，使用不可猜测、带类型前缀的 ID，例如 `crs_`、`chp_`、`kp_`、`ckp_`、`res_`、`lsn_`。 |
+| 跨服务用户主体 | `users.uid` 是 Web 内部身份根和 Development 身份契约的稳定 subject；Agent 与 Info 各使用 Web 持久化的随机 pairwise subject（例如 `aps_` / `ips_`），下游不能获得基础 UID 或彼此的 subject。 |
 | 字符集 | MySQL `utf8mb4`；保持现仓库兼容排序规则，实施时统一核对。 |
 | 时间 | 数据库存 UTC `DATETIME(3)`；API 输出 ISO 8601 UTC 字符串。 |
 | 布尔值 | MySQL `TINYINT(1)`，并加默认值和允许值约束。 |
@@ -76,7 +76,7 @@
 
 ### 4.2 内容 canonical + revision 模型
 
-课程、章节、全局知识点、课程知识点、图关系、正式资料、资料绑定和快速自测均使用“稳定 canonical 行 + 不可变 revision 行”，而不是把草稿和线上版本混在一行。
+课程、章节、全局知识点、课程知识点、图关系、地图布局、正式资料、资料绑定和快速自测均使用“稳定 canonical 行 + 不可变 revision 行”，而不是把草稿和线上版本混在一行。
 
 canonical 行只保存稳定身份、父级 FK 和版本指针：
 
@@ -92,6 +92,8 @@ created_at, updated_at
 对应 revision 行保存全部可变业务字段及审核状态：
 
 ```text
+id: BIGINT AUTO_INCREMENT
+public_id: VARCHAR(32) NOT NULL UNIQUE
 entity_id: BIGINT NOT NULL
 version_no: INT UNSIGNED NOT NULL
 review_status: draft | pending | approved | rejected
@@ -103,6 +105,8 @@ review_note: VARCHAR(1000) NULL
 UNIQUE(entity_id, version_no)
 ```
 
+通用 revision `content_checksum` 是 revision 业务 payload 的 `revisionChecksum`。固定 payload 包含 `schemaVersion`、该实体的全部版本化业务字段，以及按契约稳定排序的不可变子行；影响业务语义的关联以目标 stable public ID 表示，不能哈希环境相关的 BIGINT FK。固定排除 `id / public_id / entity_id / version_no / content_checksum`、canonical pointer/publication status/lock version、审核与审计 actor/status/note，以及创建、提交、审核时间。按该实体版本化 schema 生成 RFC 8785 canonical JSON 后，对 UTF-8 字节计算 SHA-256 小写十六进制；exact revision 身份始终另以 `(revision public_id, version_no, content_checksum)` 绑定。资料的 `checksum_sha256` 另表示源内容原始字节 checksum，不能与 revision payload checksum 混用；布局等含不可变子行的实体必须把排序后的子行纳入 payload。
+
 推荐的强 FK revision 表包括：
 
 ```text
@@ -112,6 +116,7 @@ knowledge_point_revisions
 course_knowledge_point_revisions
 knowledge_point_relation_revisions
 course_knowledge_point_relation_revisions
+course_map_layout_revisions
 learning_resource_revisions
 course_resource_revisions
 chapter_resource_revisions
@@ -122,6 +127,7 @@ self_test_revisions
 约束与读写规则：
 
 - 公开读取只 join `published_revision_id`；管理面读取 `working_revision_id`；
+- 跨服务、审核请求、API DTO 和 citation 使用 revision 的 opaque `public_id`，不得暴露 revision 内部 BIGINT；
 - 每个 revision 表增加 `UNIQUE(entity_id, id)`，canonical 的 working/published 指针使用包含 canonical ID 的复合 FK，禁止把 A 实体指向 B 实体的 revision；
 - revision 的业务 payload 和 checksum 插入后不可修改；`review_status/reviewed_by/reviewed_at` 仅作白名单生命周期迁移；任何内容编辑都插入新 revision 并移动 `working_revision_id`；
 - 编辑已发布内容时以 published revision 为基线创建新的 `draft`，只更新 `working_revision_id`，线上指针不变；
@@ -151,10 +157,14 @@ erDiagram
     COURSES ||--o{ COURSE_STAFF_ASSIGNMENTS : scopes
     COURSES ||--o{ COURSE_CHAPTERS : contains
     COURSES ||--o{ COURSE_KNOWLEDGE_POINTS : contextualizes
+    COURSES ||--o{ COURSE_MAP_LAYOUTS : visualizes
     KNOWLEDGE_POINTS ||--o{ COURSE_KNOWLEDGE_POINTS : reused_as
     COURSE_CHAPTERS ||--o{ COURSE_KNOWLEDGE_POINTS : groups
     KNOWLEDGE_POINTS ||--o{ KNOWLEDGE_POINT_RELATIONS : connects
     COURSE_KNOWLEDGE_POINTS ||--o{ COURSE_KNOWLEDGE_POINT_RELATIONS : connects
+    COURSE_MAP_LAYOUTS ||--o{ COURSE_MAP_LAYOUT_REVISIONS : versions
+    COURSE_MAP_LAYOUT_REVISIONS ||--o{ COURSE_MAP_LAYOUT_NODE_POSITIONS : positions
+    COURSE_KNOWLEDGE_POINTS ||--o{ COURSE_MAP_LAYOUT_NODE_POSITIONS : placed_as
     LEARNING_RESOURCES ||--o{ COURSE_RESOURCES : binds
     LEARNING_RESOURCES ||--o{ CHAPTER_RESOURCES : binds
     LEARNING_RESOURCES ||--o{ COURSE_KNOWLEDGE_POINT_RESOURCES : binds
@@ -176,13 +186,15 @@ erDiagram
 | 表 | 核心字段 | 关键约束与索引 | 主要写入者 |
 | --- | --- | --- | --- |
 | `learning_directions` | `id, public_id, slug, name, description, is_active, sort_order, lock_version` | `public_id`、`slug` 唯一；方向是结构化主数据；管理 DTO 返回 lockVersion/ETag | 平台管理员 |
-| `courses` | canonical 含 `id, public_id, slug, course_code, working_revision_id, published_revision_id, publication_status`；revision 含 `name, summary, description_markdown, cover_path, sort_order, primary_direction_id` | `public_id`、`slug` 唯一；`course_code` 可空且非空值唯一；slug/code 在 V1 创建后稳定；索引 `(publication_status, id)` | platform_admin 建 canonical；具备 scoped grant 的贡献者写草稿、审核者审核、课程管理员发布 |
+| `courses` | canonical 含 `id, public_id, slug, course_code, working_revision_id, published_revision_id, publication_status`；revision 含 `name, alternate_name, summary, description_markdown, cover_path, sort_order, primary_direction_id` | `public_id`、`slug` 唯一；`course_code` 可空且非空值唯一；slug/code 在 V1 创建后稳定；017 的英文 `courses.code` 迁入 revision `alternate_name`，不能当作正式课程号；索引 `(publication_status, id)` | platform_admin 建 canonical；具备 scoped grant 的贡献者写草稿、审核者审核、课程管理员发布 |
 | `course_revision_directions` | `course_revision_id, direction_id` | 主键 `(course_revision_id, direction_id)`；`course_revisions.primary_direction_id` 以复合 FK 指向同 revision 的关联，保证每个 revision 最多一个主要方向且新草稿不污染线上方向 | 同课程管理写入层 |
 | `course_chapters` | canonical 含 `id, public_id, course_id, chapter_key`；revision 含 `course_id, parent_chapter_id, title, summary, sort_order` | canonical 有 `UNIQUE(course_id, id)`、`UNIQUE(course_id, chapter_key)`；revision 的 `(course_id, parent_chapter_id)` 复合 FK 指向同课程章节，且 revision.course_id 必须与 canonical 一致 | 同课程管理写入层 |
 | `knowledge_points` | canonical 含 `id, public_id, origin_course_id, canonical_key`；revision 含 `title, summary, description_markdown, difficulty` | `canonical_key` 非空时唯一；候选可暂时为空；未获全局批准的候选不进入总图谱，也不能被其他课程复用 | 课程 contributor 只提候选；`knowledge_curator` 审核、合并和发布 |
-| `course_knowledge_points` | canonical 含 `id, public_id, course_id, knowledge_point_id`；revision 含 `course_id, chapter_id, display_title, course_context_markdown, learning_objectives_markdown, estimated_minutes, sort_order, primary_self_test_id` | canonical 有 `UNIQUE(course_id, id)`、`UNIQUE(course_id, knowledge_point_id)`；revision 的 `(course_id, chapter_id)` 复合 FK 指向同课程章节，且 revision.course_id 与 canonical 一致；primary self-test 属于该 context | 同课程管理写入层 |
-| `knowledge_point_relations` | canonical 含两端全局知识点和 `relation_type`；revision 含 `weight` | `UNIQUE(from_id, to_id, relation_type)`；禁止自环；反向端点索引；`prerequisite` 发布前检查环 | `knowledge_curator`；课程组只能提候选 |
-| `course_knowledge_point_relations` | canonical 含 `course_id`、两端 context 和 `relation_type`；revision 含 `weight, sort_order` | `course_knowledge_points` 必须有 `UNIQUE(course_id, id)`；两端分别用复合 FK；唯一 `(course_id, from_id, to_id, relation_type)` | 同课程管理写入层 |
+| `course_knowledge_points` | canonical 含 `id, public_id, course_id, knowledge_point_id, legacy_node_key`；revision 含 `course_id, chapter_id, display_title, display_summary, course_context_markdown, learning_objectives_markdown, estimated_minutes, sort_order, primary_self_test_id` | canonical 有 `UNIQUE(course_id, id)`、`UNIQUE(course_id, knowledge_point_id)` 和 legacy key 非空时的 `UNIQUE(course_id, legacy_node_key)`；revision 的 `(course_id, chapter_id)` 复合 FK 指向同课程章节，且 revision.course_id 与 canonical 一致；primary self-test 属于该 context | 同课程管理写入层 |
+| `knowledge_point_relations` | canonical 含两端全局知识点和 `relation_type`；revision 含 `weight` | `UNIQUE(from_id, to_id, relation_type)`；禁止自环；`related` 等 symmetric 类型将两端按 ID canonicalize，`prerequisite/sequence` 保留方向；反向端点索引；`prerequisite` 发布前检查环 | `knowledge_curator`；课程组只能提候选 |
+| `course_knowledge_point_relations` | canonical 含 `course_id`、两端 context 和 `relation_type`；revision 含 `weight, sort_order` | `course_knowledge_points` 必须有 `UNIQUE(course_id, id)`；两端分别用复合 FK；唯一 `(course_id, from_id, to_id, relation_type)`；发布时要求 endpoint canonical 均有 published pointer，图 checksum 纳入 exact endpoint/relation revision | 同课程管理写入层 |
+| `course_map_layouts` | canonical 含 `id, public_id, course_id, layout_key` 和 revision 指针；revision 含 `course_id, title, background_resource_id, background_resource_revision_id, legacy_background_url, canvas_width, canvas_height` | `UNIQUE(course_id, layout_key)`；revision 有 `UNIQUE(course_id, id)`；024 以 `(course_id, background_resource_id)` 指向资料 canonical 的 `(owner_course_id, id)`，再以 `(background_resource_id, background_resource_revision_id)` 指向 exact revision 的 `(entity_id, id)`；legacy URL 仅迁移期可用 | 同课程管理写入层 |
+| `course_map_layout_node_positions` | `layout_revision_id, course_id, course_knowledge_point_id, position_x, position_y, width, height, style_json` | 主键 `(layout_revision_id, course_knowledge_point_id)`；分别以 `(layout_revision_id, course_id)` 和 `(course_id, course_knowledge_point_id)` 复合 FK 强制同课程；随 layout revision 不可变；style 只接受白名单字段 | 同课程管理写入层 |
 | `content_review_requests` | `id, public_id, content_type, scope_course_id, <exact_revision_fk>, version_no, content_checksum, submitted_by, status, assigned_to, decided_by, change_summary, review_note, submitted_at, decided_at, lock_version` | 对允许的 revision FK 恰有一个非空；课程内容必须填 scope_course_id 且与 revision 所属课程一致，全局内容为 null；checksum 必须匹配；同一 revision 最多一个 pending 请求 | contributor/curator 提交；独立 reviewer/curator 决定；后端写状态与审计 |
 
 补充规则：
@@ -192,15 +204,20 @@ erDiagram
 - 总图谱使用 `knowledge_points` 和全局关系；课程图谱使用 `course_knowledge_points` 和课程关系。
 - 所有学习记录指向 `course_knowledge_points.id`，不能只指向全局 `knowledge_points.id`。
 - 课程贡献者可在绑定课程语境时提出带 `origin_course_id` 的全局概念候选，但候选不能进入总图谱或被其他课程复用；全局概念合并、拆分、审核和全局关系由 `knowledge_curator` 处理。课程特有正文始终写入 `course_knowledge_points`。
-- 正式四门课不能从 `world.js` 自动推断；由课程管理员后续导入。
+- 迁移 017 已创建四门 legacy 种子课程，但不能仅因存在即视为正式已发布内容；保留 slug/旧节点 ID 作为 alias，课程负责人确认后再形成首个 approved/published revision。
+- legacy 节点明确映射为 `title → display_title`、`summary → display_summary`、`document_markdown → course_context_markdown`。它们可以同时产生未获全局批准的知识点候选草稿，但兼容公开 API 只能读取 course-context 的 published revision，不能借候选 working revision 补字段。
+- 地图位置和背景属于视觉布局，不属于知识点语义；现有 XY 与背景迁入 `layout_key=legacy-default`，旧 `ordered` 边默认映射为 `sequence` 而不是未经确认的 `prerequisite`。
+- layout revision 的 `content_checksum` 覆盖布局 header 与按 course-context public ID 排序后的全部 position 子行；使用 RFC 8785 canonical JSON，style object key 排序，并明确区分 null/空值，防止只改子行却不改变 revision checksum。
+- `course_knowledge_point_revisions.primary_self_test_id` 是最终目标关系；自测表创建前的课程 migration 不预建悬空 FK，待自测 migration 再增加字段/约束。
 
 ### 5.3 学习资料
 
 | 表 | 核心字段 | 关键约束与索引 | 主要写入者 |
 | --- | --- | --- | --- |
 | `resource_uploads` | `id, public_id, owner_user_id, purpose, course_id, storage_key, file_name, declared_mime_type, detected_mime_type, size_bytes, checksum_sha256, scan_status, status, expires_at, consumed_at, lock_version, created_at` | `purpose = official_resource / user_submission`；`status = initiated / uploaded / ready / rejected / expired / consumed`；storage key 私有且不进 DTO；上传只能被 owner 和同 purpose/课程流程消费一次 | owner 发起；扫描服务写检测状态 |
-| `learning_resources` | canonical 含 `id, public_id, owner_course_id` 和 revision 指针；revision 含 `resource_type, title, description, content_markdown, external_url, source_upload_id, mime_type, size_bytes, checksum_sha256, source_attribution, license_code, copyright_note, access_level, rag_enabled` | 内容位置至少一种且互相兼容；URL 仅 http/https；上传必须 ready/扫描通过；索引 `(owner_course_id, publication_status, id)` | 所属课程 contributor 写草稿；reviewer 审来源/版权；course_admin 发布 |
+| `learning_resources` | canonical 含 `id, public_id, owner_course_id` 和 revision 指针；revision 含 `resource_type, title, description, content_markdown, external_url, source_upload_id, mime_type, size_bytes, checksum_sha256, source_attribution, license_code, copyright_note, access_level, rag_enabled` | canonical 增加 `UNIQUE(owner_course_id, id)`，revision 增加 `UNIQUE(entity_id, id)`；通用 `content_checksum` 是完整 revision payload checksum；这里的 `checksum_sha256` 只表示源内容原始字节；内容位置至少一种且互相兼容；URL 仅 http/https；上传必须 ready/扫描通过；索引 `(owner_course_id, publication_status, id)` | 所属课程 contributor 写草稿；reviewer 审来源/版权；course_admin 发布 |
 | `resource_processing_status` | `resource_revision_id, scan_status, rag_index_status, scanner_principal_id, indexed_at, failure_code, updated_at, lock_version` | 主键 `resource_revision_id`；这是可变系统投影，不改变不可变内容 revision；只有 scanner/indexer 最小能力可写 | scanner / RAG index service |
+| `rag_index_chunk_ledger` | `source_namespace, snapshot_public_id, index_job_public_id, index_result_public_id, index_profile_id, index_profile_version, index_profile_checksum, resource_id, resource_revision_id, revision_checksum, source_content_checksum, document_checksum, course_id, course_context_ids_json, access_class, chunk_id, chunk_checksum, ordinal, result_checksum, created_at` | `resource_id/resource_revision_id/course_id` 是主站内部 FK，外部 checksum/evidence 契约通过 stable public ID 映射；context ID 数组按 public ID 排序并受 result checksum 覆盖；唯一 `(index_result_public_id, resource_revision_id, chunk_id)`，并索引 `(snapshot_public_id, index_result_public_id, resource_revision_id, chunk_id)` 与授权过滤键；每个 immutable index result 只属于一个 original job/build/profile；不保存 chunk 正文；只有独立认证的 `rag_indexer` result endpoint 可按 original job 写入，激活前完整复算；用于模型注入前 read lease 和响应 evidence 验证 | RAG index result service |
 | `course_resources` | canonical 含 `id, public_id, course_id, resource_id, relation_type` + revision 指针；typed revision 含 `entity_id, sort_order` | 主键 `id`；唯一 `(course_id, resource_id, relation_type)`；资源 owner_course_id 必须等于 course_id；revision 复合 FK 指回本 binding | 同课程管理写入层 |
 | `chapter_resources` | canonical 含 `id, public_id, chapter_id, resource_id, relation_type` + revision 指针；typed revision 含 `entity_id, sort_order` | 主键 `id`；唯一 `(chapter_id, resource_id, relation_type)`；章节课程等于资源 owner course；revision 复合 FK 指回本 binding | 同课程管理写入层 |
 | `course_knowledge_point_resources` | canonical 含 `id, public_id, course_knowledge_point_id, resource_id, usage_type` + revision 指针；typed revision 含 `entity_id, sort_order, is_rag_source` | 主键 `id`；唯一自然键，并加 `UNIQUE(course_knowledge_point_id, usage_type, id)`；资源与 context 属于同一 owner course；revision 指回本 binding | 同课程管理写入层 |
@@ -325,10 +342,16 @@ deletion_request_id: VARCHAR(32) NULL
 | `discussion_board_moderators` 目标形态 | `id, public_id, board_id, user_id, granted_by, granted_at, expires_at, revoked_at, ended_at, grant_reason, revoke_reason, active_marker(generated)` | 唯一 `(board_id, user_id, active_marker)`；marker 仅 ended_at 为 null 时非空；版主只在指定版块生效；需由现有复合主键表增量迁移 |
 | `platform_duty_assignments` | `id, public_id, user_id, duty_key, granted_by, granted_at, expires_at, revoked_at, ended_at, grant_reason, revoke_reason, active_marker(generated)` | `duty_key = knowledge_curator / safety_responder / auditor`；唯一 `(user_id, duty_key, active_marker)`；marker 仅 ended_at 为 null 时非空；platform_admin 不自动继承 |
 | `authorization_grant_events` | `id, assignment_type, assignment_public_id, subject_user_id, action, actor_user_id, reason, occurred_at, request_id` | 只追加 `granted / revoked / expired` 事件；用于重授历史与安全追踪 |
-| `service_principals` | `id, public_id, principal_key, principal_type, status, credential_version, created_at, rotated_at` | `principal_type = resource_scanner / rag_indexer / assessment_grader / progress_projector / moderation_agent / discussion_robot / import_job`；不复用交互式用户账号；密钥不入表 |
-| `service_principal_capabilities` | `service_principal_id, capability_key` | 固定最小能力映射；grader 不能写审核/权限，Agent 只能写 risk suggestion，projector 只能写派生进度 |
+| `service_principals` | `id, public_id, principal_key, principal_type, status, credential_version, created_at, rotated_at` | `principal_type = resource_scanner / rag_indexer / rag_query / agent_orchestrator / agent_config_reader / campus_info_bridge / sandbox_executor / assessment_grader / progress_projector / moderation_agent / discussion_robot / import_job`；不复用交互式用户账号；密钥不入表 |
+| `service_principal_capabilities` | `service_principal_id, capability_key` | 固定最小能力映射：`moderation_agent` 仅追加风险建议，`assessment_grader` 仅提交受控判分事实，`progress_projector` 仅重算派生进度，`rag_indexer` 仅报告发布快照处理状态，`rag_query` 仅查询授权过滤后的派生索引，`agent_orchestrator` 不直接写业务表 |
+| `service_pairwise_subjects` | `id, user_id, audience_principal_key, subject_public_id, version_no, status, activated_at, retired_at, active_marker(generated)` | `subject_public_id` 全局不可猜且唯一；active 时唯一 `(user_id, audience_principal_key, active_marker)`；Web-only 映射，API 只向对应 audience 暴露其自身 subject；支持受审计轮换，不允许用户修改 |
+| `agent_authorization_contexts` | `id, public_id, owner_user_id, pairwise_subject_id, service_principal_id, invocation_public_id, request_id, source_delegation_jti_hash, policy_version, policy_json, policy_hash, expires_at, revoked_at, created_at` | `public_id` 不可猜且唯一；pairwise subject 必须属于 owner + audience；`policy_json/hash` 使用 Agent Gateway 固定 canonical schema 且只减不增；不保存原 delegation；过期不晚于 source delegation；仅 Web auth gateway 写，exact Agent principal 通过窄接口读取且响应 `no-store` |
 | `step_up_auth_events` | `id, public_id, user_id, purpose, authenticated_at, expires_at, revoked_at` | 敏感操作绑定 10 分钟内 step-up；只记录事件，不记录密码或 token |
 | `admin_audit_logs` | `id, actor_type, actor_user_id, actor_service_principal_id, action, target_type, target_public_id, scope_type, scope_public_id, before_json, after_json, reason_code, note, request_id, occurred_at` | actor user/service 恰有一个；只追加；敏感字段脱敏；权限、发布、审核、匿名身份揭示和紧急操作必须记录 |
+
+迁移 021 是 legacy `course_material_managers` 的唯一 import writer。每行只产生新的 contributor grant：`granted_by` 是迁移时实际批准的当前 platform administrator，`granted_at` 是实际执行时间，`grant_reason` 明确说明 legacy import，并另存 legacy source reference。缺失的历史 actor/time 保持未知，禁止为了字段完整而伪造；reviewer/course_admin 必须走新的独立授权。后续课程 backfill 只核验并消费这些 grants，不重复插入或重授。
+
+V1 不按周期自动轮换 pairwise subject。只在确认或疑似 subject 泄露/跨 audience 错误关联、audience principal 重建或失陷、用户批准的解绑/删除/重建，或经批准的隐私事件中触发；普通登出、密码重置、角色撤销和短暂停用只撤 token/context/grant，不把 subject 当作凭据频繁轮换。轮换采用数据库事务 + outbox：原子 retire 旧映射、账号仍保留时 activate 新映射、撤销旧 authorization context、发出旧非终态 job 的系统安全取消并清理 Info session。新旧 subject 不设读取重叠窗口；旧 subject 只能作为既有 job 的取消清理关联，不能轮询、续租、读取结果或执行工具，外部读取最迟在现有 10 秒 lease 到期时停止。
 
 #### 固定 capability
 
@@ -350,6 +373,11 @@ anonymous.identity.reveal
 learning.aggregate.read
 resource.scan.write
 resource.rag_index.write
+resource.rag_query
+agent.invoke
+agent.job.status.write
+campus.info.read
+sandbox.execute
 assessment.grade.write
 learning.progress.project
 moderation.risk.suggest
@@ -423,11 +451,12 @@ Authorization: Bearer <JWT>
 | `403` | 已知可见对象但无动作权限 |
 | `404` | 不存在，或为防枚举而隐藏的私有对象 |
 | `409` | 重复、幂等键冲突、非法状态迁移 |
+| `410` | 已确认 owner 的短期 job/resource 已过保留或授权期；非 owner 仍返回 404 |
 | `412` | `If-Match` 版本冲突 |
 | `413` | 上传过大 |
 | `428` | 要求 `If-Match` 或 step-up 条件但请求未提供 |
 | `429` | 频率限制 |
-| `500/502` | 服务端故障/上游故障，返回稳定错误码 |
+| `500/502/504` | 服务端故障、上游不可用或上游超时，返回稳定错误码 |
 
 列表默认使用 opaque cursor：
 
@@ -444,6 +473,7 @@ Authorization: Bearer <JWT>
 
 - 默认 `limit=20`、最大 `50`；章节列表天然有界，可不分页。
 - cursor 编码稳定复合排序键，如 `(sortOrder, id)` 或 `(createdAt, id)`；讨论置顶列表还要包含置顶层级。cursor 必须绑定 filters/sort/visibility 并签名或 MAC，错配返回 400。
+- cursor 是版本化、经过认证的 opaque seek token，不是持久书签；默认有效 15 分钟。过期返回 `400 CURSOR_EXPIRED`，签名、版本、筛选或排序错配返回 `400 CURSOR_INVALID`。每个列表的 OpenAPI 必须冻结默认排序与包含 unique ID tie-breaker 的 seek tuple；并发写入下只保证 seek 语义，不承诺数据库快照。
 - 有副作用的 POST 支持 `Idempotency-Key`；唯一范围是 `(actor, method, normalizedRoute, idempotencyKey)`，另存 payload hash 比较，至少保留 24 小时；同 key 不同 payload 返回 409。
 - `POST /api/auth/reauth` 和创建短时 upload URL 不重放已经过期的 token/URL；重复请求重新执行安全校验并签发新短时凭据，不能套用普通 24 小时响应缓存。
 - 反应、绑定、状态开关优先使用幂等 PUT/DELETE。
@@ -453,7 +483,7 @@ Authorization: Bearer <JWT>
 
 ## 7. API 草案
 
-下表中新领域实体的 `id` 都是公共 ID；响应不会包含其内部 BIGINT 主键。现有 discussion 资源按第 6.1 节分阶段兼容 numeric ID，树洞的作者身份字段无论新旧端点都不得返回。
+下表中新领域实体和 revision 的 `id` 都是公共 ID；响应不会包含其内部 BIGINT 主键。现有 discussion 资源按第 6.1 节分阶段兼容 numeric ID，树洞的作者身份字段无论新旧端点都不得返回。
 
 ### 7.1 课程与学习资料公开读取
 
@@ -729,7 +759,7 @@ edit published: clone published revision -> new draft working revision
 - canonical 的 working/published revision 指针必须以复合 FK 指回自身 revision，公开查询绝不能误读 working revision；
 - review 和 publication 必须匹配同一不可变 revision ID + checksum；批准后替换内容必须产生新 revision；
 - 所有课程子实体必须验证 course scope，关系表优先使用真实 FK，不使用任意 `target_type + target_id` 多态绑定；
-- `course_knowledge_point_relations` 使用复合 FK 保证两端同课程；
+- `course_knowledge_point_relations` 使用复合 FK 保证两端同课程；关系绑定 endpoint canonical，发布时要求两端均有 published pointer，图 checksum/snapshot 再纳入 exact endpoint 和 relation revision ID；
 - 章节父级、课程知识点章节、资料投稿 context、学习 path/session/attempt/progress 均使用第 5 节定义的复合键保证父子和 owner 一致；
 - 每个 revision 的主要方向、主要自测和每个 usage 的主资料通过单一 FK/主键槽表达，不使用“先查再写”的竞态检查；
 - 先决关系禁止自环和明显环，`related` 等允许环的关系类型单独白名单；
@@ -806,7 +836,9 @@ admin_audit_logs(scope_type, scope_public_id, occurred_at DESC, id DESC)
 | --- | --- | --- | --- |
 | 组织模型 | V1 只有一个组织，无多租户 | 不加 `tenant_id`；权限仍保留全局/课程/版块范围 | 出现第二组织或隔离要求时 |
 | 课程与学期 | `course` 是稳定课程，不清楚是否有教学班 | V1 不建 offering；以后新增 `course_offerings` | 需要选课、班级或学期数据时 |
-| 四门正式课程 | 名称、代码和 world 映射未定 | 不从静态 world 推断；先提供空模板，课程管理员导入 | 课程组交付正式台账时 |
+| 四门正式课程 | 迁移 017 已落地 `math / signals / circuits / digital` 和初始描述，但未见正式内容审核记录 | 保留 slug 为 legacy alias；课程负责人确认后生成首个 approved/published revision，不因 seed 自动发布 | 课程组确认初始内容与代码时 |
+| 课程地图布局 | 现有节点已包含 XY，018 已增加背景 URL | 使用独立 layout canonical/revision；XY 不进入知识点语义 revision；旧 URL 只作迁移字段 | 新地图编辑器接入 working revision 时 |
+| 旧 `ordered` 边 | 无法证明表示先修还是展示顺序 | 默认迁为 `sequence`，不自动映射 `prerequisite` | 课程组逐边确认时 |
 | 全局知识点 | 同一概念可能跨课程复用 | 全局 `knowledge_points` + `course_knowledge_points` 课程语境 | 课程组确认完全不复用时仍可保持模型 |
 | 已发布内容可见性 | 是否必须登录未知 | 课程目录和已发布正文默认匿名可读；个人化和写入需登录 | 校园限定或版权政策确定时 |
 | 资料可见性 | 版权范围未知 | 默认 authenticated；往年题/版权不明资料人工审核且不得公开 | 上线前法律/课程组审核 |
@@ -819,6 +851,9 @@ admin_audit_logs(scope_type, scope_public_id, occurred_at DESC, id DESC)
 | 教师学习分析 | 是否可看个人明细未知 | 仅显式 course analyst/admin grant 可看去标识聚合；默认 `k=10` 小样本抑制；无个人明细、排名或能力标签 | 隐私政策和教学授权明确时 |
 | 删除与保留期 | 具体期限未知 | V1 不自动不可逆硬删；软删/停用/匿名化 | 上线前完成保留与注销政策 |
 | 旧讨论回填 | 旧帖子无可靠课程/KP 映射 | 允许旧帖无关联，由管理员逐步补标，不按 board 自动猜课程 | 迁移实施阶段 |
+| Agent 用户身份 | Web 当前会发送用户名、姓名和自填学号；Info Bridge Draft 期望可信头 | 采用独立服务认证 + 短期 delegation；Agent/Info 只接收各自 pairwise subject、最小 scope 和短期 object-authz context，基础 UID 留在 Web；自填学号视为未验证且不传 | Gateway 联合实现前 |
+| Info 自动登录 | 本地 companion 与中央服务部署形态未定 | 默认 `auto_authenticate=false`；Cookie/密码/验证码不进入主站或主 Agent | 运维和隐私方案确定时 |
+| RAG 内容来源 | Agent 当前主要从文件目录生成索引 | 只消费主站发布的 immutable manifest；citation 必须带 exact revision/checksum | 正式资料与 RAG 联调时 |
 
 这些开放问题均不阻塞当前数据结构和 API 草案；推荐默认值可直接作为下一阶段实现输入。
 
@@ -826,14 +861,16 @@ admin_audit_logs(scope_type, scope_public_id, occurred_at DESC, id DESC)
 
 本任务不执行实现。后续实现任务建议按以下顺序拆分：
 
-1. 对目标数据库执行只读基线盘点，比较 `schema.sql`、001—015 迁移、运行时 `ensure*` 和真实 `SHOW CREATE TABLE`；
-2. 先修账号状态、软删除、审计和 capability 中间件，补权限拒绝路径测试；
-3. 从 016 之后新增课程、章节、知识点、关系、权限范围表及内容版本表；
-4. 新增资料私有存储和绑定，禁止受限资料进入公开 `/uploads`；
-5. 增量扩展现有讨论表和 API，先完成匿名 DTO、评论软删除、举报/处置审计，再接课程标签；
-6. 新增学习事件、会话、自测和进度投影，所有多表写入使用事务和幂等；
-7. 逐步将新 API 从 4k+ 行单文件拆为模块，并补 OpenAPI、集成测试和迁移测试；
-8. 同步维护全新初始化 schema；不要修改已执行的历史迁移。
+1. 对目标数据库执行只读基线盘点，比较 `schema.sql`、001—018 迁移、运行时 `ensure*` 和真实 `SHOW CREATE TABLE`；
+2. 019 或目标库下一个空闲编号优先升级 migration ledger；历史 001–018 只可在真实结构 postcondition/基线报告通过后将当前仓库 hash 标记为 adopted，不能声称证明了当初执行字节；
+3. 升级 runner 的 advisory lock/readiness，并按生产数据库实际版本运行 fresh/upgrade/retry CI，逐步移除 runtime DDL/seed；
+4. 后续迁移增加 UID `NOT NULL UNIQUE`/不可修改、账号状态、token version、step-up、审计、scoped capability 和 service principal；
+5. 增加课程、章节、知识点、关系及地图布局的 canonical/revision；以 017–018 表为 legacy source 做逐课程冻结、高水位、checksum 对账和兼容读 cutover；
+6. 新增资料私有存储、投稿、扫描、绑定和 RAG manifest/job/citation，禁止受限资料进入公开 `/uploads`；
+7. 增量扩展现有讨论表和 API，先完成匿名 DTO、评论软删除、举报/处置审计，再接课程标签；
+8. 新增学习事件、会话、自测和进度投影，所有多表写入使用事务和幂等；
+9. 逐步将新 API 从 4.8k+ 行单文件拆为领域模块，并补 OpenAPI、跨服务 fixture、集成测试和迁移测试；
+10. 同步维护可验证的全新初始化 schema；不要修改已执行的 001–018 历史迁移。
 
 主要兼容风险：
 
@@ -845,9 +882,13 @@ admin_audit_logs(scope_type, scope_public_id, occurred_at DESC, id DESC)
 - 现有讨论 `/like` 是 toggle，网络重试不幂等；
 - 旧帖子与课程/知识点无法可靠自动匹配；
 - 当前后端缺少权限集成测试，且授权逻辑分散在单文件中。
+- 当前课程地图是直接可变且立即公开的 legacy model，若继续扩展会形成与 canonical/revision 并行的第二写源；
+- Web→Agent 缺少服务认证和最小委托，现有普通 JSON 会传用户名、姓名和未验证学号；
+- Agent 的 main、`rag_dev`、`rag-pr` 分叉，不能把含模型二进制和生成索引的分支整体并入生产主线；
+- 目录式 RAG chunk 缺少业务 revision、checksum 和 access class，无法可靠撤回或执行查询期可见性过滤。
 
 ## 13. 设计验收结论
 
 本草案已覆盖任务要求的七类核心数据：课程、章节、知识点、资料、讨论、学习记录和用户权限；给出了兼容现仓库的 API 草案、普通用户与各类管理员的写权限矩阵、明确假设、开放问题和不阻塞开发的推荐默认方案。
 
-后续进入实现前必须另建实现任务，并先完成真实数据库基线盘点与迁移/回滚计划；不得把本文视为已执行的数据库变更。
+后续进入实现前必须另建实现任务，并先完成真实数据库基线盘点与迁移/回滚计划；不得把本文视为已执行的数据库变更。2026-08-01 的 legacy 映射、跨服务归属、Agent Gateway 和 RAG Manifest 以 [收口文档](backend-contract-reconciliation-2026-08-01.md) 及其链接契约为准。
